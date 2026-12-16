@@ -2,6 +2,10 @@
 
 Barre de menus native pour macOS, écrite en Swift (AppKit + SwiftUI). Elle remplace la barre du Mac par des îlots flottants dont les couleurs suivent le fond d'écran.
 
+## Origine
+
+Îlots est parti d'une configuration [SketchyBar](https://github.com/FelixKratz/SketchyBar) en Lua, le projet de Felix Kratz qui permet de construire sa propre barre sur macOS. Cette app en reprend l'idée et la disposition, réécrites en Swift natif, et lit encore le fichier de couleurs de cette configuration.
+
 ## Ce qu'elle affiche
 
 - **Pomme** : un clic laisse apparaître la vraie barre de menus de macOS.
