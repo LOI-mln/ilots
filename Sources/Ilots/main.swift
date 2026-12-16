@@ -197,7 +197,6 @@ final class AppController: NSObject, ObservableObject, NSApplicationDelegate {
     private var peekTimer: Timer?
     private var pointerTimer: Timer?
     private var sinks: Set<AnyCancellable> = []
-    private var debugTokens: [Int32] = [0, 0, 0]
     private var askedAccess = false
 
     func rootView(geo: BarGeometry, backdrop: Backdrop, home: UInt64? = nil, stats: StatsStore? = nil,
@@ -247,27 +246,6 @@ final class AppController: NSObject, ObservableObject, NSApplicationDelegate {
         }
         ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.reload()
-        }
-
-        // Test hooks.
-        //   notifyutil -s local.ilots.debug.click $((x << 16 | y)); notifyutil -p local.ilots.debug.click
-        //     replays a click at (x, y) points from the top-left corner of the bar on screen
-        //   notifyutil -p local.ilots.debug.shot
-        //     writes what the window server holds for every bar window to $TMPDIR/ilots-debug
-        notify_register_dispatch("local.ilots.debug.click", &debugTokens[0], .main) { [weak self] token in
-            var state: UInt64 = 0
-            notify_get_state(token, &state)
-            self?.replayClick(x: CGFloat(state >> 16), y: CGFloat(state & 0xffff))
-        }
-        notify_register_dispatch("local.ilots.debug.shot", &debugTokens[1], .main) { [weak self] _ in
-            self?.dumpWindows()
-        }
-        //   notifyutil -s local.ilots.debug.space <index>; notifyutil -p local.ilots.debug.space
-        //     goes to that space, as a click on its pill would
-        notify_register_dispatch("local.ilots.debug.space", &debugTokens[2], .main) { [weak self] token in
-            var state: UInt64 = 0
-            notify_get_state(token, &state)
-            self?.spaces.focus(index: Int(state))
         }
     }
 
@@ -615,8 +593,6 @@ final class AppController: NSObject, ObservableObject, NSApplicationDelegate {
             return
         }
         if openDetail == kind { return closeDetail("second clic") }
-        let mouse = NSEvent.mouseLocation
-        log("menu \(kind.rawValue): demandé, pointeur (\(Int(mouse.x)), \(Int(mouse.y)))")
         showDetail(kind, under: MouseNSView.lastClickRect)
     }
 
@@ -781,56 +757,6 @@ final class AppController: NSObject, ObservableObject, NSApplicationDelegate {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         let menuLevel = Int(CGWindowLevelForKey(.popUpMenuWindow))
         return list.contains { ($0[kCGWindowLayer as String] as? Int) == menuLevel }
-    }
-
-    // MARK: Test hooks
-
-    /// The bar the user is looking at.
-    private var barOnScreen: Bar? {
-        fullscreenBars.values.first { $0.shown && $0.bar.panel.isOnActiveSpace }?.bar
-            ?? desktopBars.values.first { $0.panel.isOnActiveSpace }
-            ?? stickyBars.values.first
-    }
-
-    private func replayClick(x: CGFloat, y: CGFloat) {
-        guard let bar = barOnScreen else { return log("test clic: aucune barre à l'écran") }
-        let point = NSPoint(x: x, y: bar.panel.frame.height - y)
-        let hit = bar.panel.contentView?.hitTest(point)
-        log("test clic (\(Int(x)), \(Int(y))) sur \(hit.map { String(describing: type(of: $0)) } ?? "rien")")
-        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-            let event = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
-                                           timestamp: ProcessInfo.processInfo.systemUptime,
-                                           windowNumber: bar.panel.windowNumber, context: nil,
-                                           eventNumber: 0, clickCount: 1, pressure: 1)
-            // Through the application's queue, as a real click, so the event monitors see it too.
-            if let event { NSApp.postEvent(event, atStart: false) }
-        }
-    }
-
-    private func dumpWindows() {
-        let dir = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("ilots-debug")
-        try? FileManager.default.removeItem(at: dir)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        var all: [(String, Bar)] = desktopBars.map { ("bureau-\($0.key)", $0.value) }
-        all += stickyBars.map { ("commune-\($0.key)", $0.value) }
-        all += fullscreenBars.map { ("plein-ecran-\($0.key)", $0.value.bar) }
-        var windows: [(String, NSPanel)] = all.map { ($0.0, $0.1.panel) }
-        if let detailPanel, let kind = openDetail { windows.append(("menu-\(kind.rawValue)", detailPanel)) }
-        for (name, p) in windows {
-            var line = "\(name): fenêtre \(p.windowNumber) espaces \(WindowServer.spaces(of: p)) alpha \(p.alphaValue)"
-                + " visible \(p.isVisible) espace actif \(p.isOnActiveSpace)"
-            if let cg = WindowServer.image(of: p),
-               let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
-                try? png.write(to: dir.appendingPathComponent(name + ".png"))
-                line += " image \(cg.width)x\(cg.height)"
-            } else {
-                line += " pas d'image"
-            }
-            log(line)
-        }
-        log("fenêtres écrites dans \(dir.path), plein écran sur \(fullscreenDisplays.sorted()), commune: \(bindingBroken)")
-        let states = fullscreenBars.map { "\($0.key): affichée \($0.value.shown) cache \($0.value.covering)" }.joined(separator: ", ")
-        log("espaces courants \(currentByDisplay), suivi du pointeur \(pointerTimer != nil), coup d'œil \(peeking), pointeur \(NSEvent.mouseLocation), [\(states)]")
     }
 
     // MARK: Snapshot

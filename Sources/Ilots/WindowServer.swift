@@ -20,7 +20,6 @@ enum WindowServer {
     private typealias LayoutFn = @convention(c) (Int32) -> Unmanaged<CFArray>?
     private typealias MoveFn = @convention(c) (Int32, CFArray, UInt64) -> Void
     private typealias SpacesFn = @convention(c) (Int32, Int32, CFArray) -> Unmanaged<CFArray>?
-    private typealias ImageFn = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
 
     private static func symbol<T>(_ name: String, as type: T.Type) -> T? {
         dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { unsafeBitCast($0, to: T.self) }
@@ -30,7 +29,6 @@ enum WindowServer {
     private static let copyLayout = symbol("CGSCopyManagedDisplaySpaces", as: LayoutFn.self)
     private static let moveWindows = symbol("CGSMoveWindowsToManagedSpace", as: MoveFn.self)
     private static let copySpaces = symbol("CGSCopySpacesForWindows", as: SpacesFn.self)
-    private static let createImage = symbol("CGWindowListCreateImage", as: ImageFn.self)
 
     private static let fullscreenType = 4
 
@@ -64,13 +62,5 @@ enum WindowServer {
         if spaces(of: window) == [space] { return true }
         moveWindows(connection, [window.windowNumber] as CFArray, space)
         return spaces(of: window) == [space]
-    }
-
-    /// What the window server currently holds for one of our own windows, on whatever
-    /// space it is (an app may read its own windows without the screen recording permission).
-    static func image(of window: NSWindow) -> CGImage? {
-        let includingWindow: UInt32 = 1 << 3, ignoreFraming: UInt32 = 1 << 0, bestResolution: UInt32 = 1 << 3
-        return createImage?(.null, includingWindow, UInt32(window.windowNumber), ignoreFraming | bestResolution)?
-            .takeRetainedValue()
     }
 }

@@ -225,11 +225,6 @@ final class SpacesStore: ObservableObject {
         }
     }
 
-    /// Test hook: goes to the space with that index, as a click on its pill would.
-    func focus(index: Int) {
-        if let space = spaces.first(where: { $0.index == index }) { focus(space) }
-    }
-
     /// Same as clicking the app in the Dock: macOS switches to the space holding its windows.
     private static func activate(_ app: SpaceApp) -> Bool {
         guard let url = NSRunningApplication(processIdentifier: app.pid)?.bundleURL else { return false }
