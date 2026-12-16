@@ -39,13 +39,19 @@ struct MemoryGroup: Identifiable, Equatable {
     /// Set for a regular app, which can be asked to quit properly.
     var appPID: Int32?
     var canQuit = true
+    /// Belongs to another user (root, the window server…): shown, but not ours to quit.
+    var isSystem = false
 }
 
 struct MemoryDetail: Equatable {
     var app = 0.0, wired = 0.0, compressed = 0.0, cached = 0.0, free = 0.0   // bytes
     var pressure = 1                      // 1 normal, 2 warning, 4 critical
     var swapUsed = 0.0
+    /// The largest groups, then what the list leaves out: how many and how much.
     var groups: [MemoryGroup] = []
+    var restCount = 0
+    var restBytes = 0.0
+    var processCount = 0
     var ready = false
 }
 
@@ -238,74 +244,114 @@ final class DetailStore: ObservableObject {
         var swap = xsw_usage()
         var size = MemoryLayout<xsw_usage>.stride
         if sysctlbyname("vm.swapusage", &swap, &size, nil, 0) == 0 { detail.swapUsed = Double(swap.xsu_used) }
-        detail.groups = memoryGroups(limit: rows)
+        let all = memoryGroups()
+        detail.groups = Array(all.prefix(rows))
+        detail.restCount = max(0, all.count - rows)
+        detail.restBytes = all.dropFirst(rows).reduce(0) { $0 + $1.bytes }
+        detail.processCount = all.reduce(0) { $0 + $1.pids.count }
         detail.ready = true
         return detail
     }
 
-    /// The user's processes grouped by app and sorted by memory footprint, the figure
-    /// Activity Monitor shows. Same grouping as RAM Cleaner.
-    private static func memoryGroups(limit: Int) -> [MemoryGroup] {
+    /// Every process of the machine grouped by app, the largest first. Same list as
+    /// RAM Cleaner: `ps` is the only way to see the processes of other users (root, the
+    /// window server…) without administrator rights; the exact path and the memory
+    /// footprint (the figure Activity Monitor shows) can only be read for our own.
+    private static func memoryGroups() -> [MemoryGroup] {
         let me = getpid(), uid = getuid()
+        var bundleByPID: [Int32: String] = [:]
         var regular: [String: Int32] = [:]
-        for app in NSWorkspace.shared.runningApplications where app.activationPolicy == .regular {
-            if let path = app.bundleURL?.path { regular[path] = app.processIdentifier }
+        for app in NSWorkspace.shared.runningApplications {
+            guard let path = app.bundleURL?.path else { continue }
+            if path.hasSuffix(".app") { bundleByPID[app.processIdentifier] = path }
+            if app.activationPolicy == .regular { regular[path] = app.processIdentifier }
         }
 
-        let count = proc_listallpids(nil, 0)
-        guard count > 0 else { return [] }
-        var pids = [pid_t](repeating: 0, count: Int(count) + 128)
-        let got = proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size))
-
+        let out = Shell.run("/bin/ps", ["-axo", "pid=,uid=,rss=,comm="]).out
         var groups: [String: MemoryGroup] = [:]
-        for pid in pids.prefix(Int(max(got, 0))) where pid > 0 && pid != me {
-            var bsd = proc_bsdinfo()
-            let bsdSize = Int32(MemoryLayout<proc_bsdinfo>.size)
-            guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, bsdSize) == bsdSize, bsd.pbi_uid == uid else { continue }
-            var usage = rusage_info_v4()
-            let status = withUnsafeMutablePointer(to: &usage) {
-                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+        for line in String(decoding: out, as: UTF8.self).split(separator: "\n") {
+            // The path comes last and may hold spaces.
+            let fields = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
+            guard fields.count == 4, let pid = Int32(fields[0]), let owner = uid_t(fields[1]),
+                  let resident = Double(fields[2]), pid != me, pid != 0 else { continue }
+            let mine = owner == uid
+
+            var path = String(fields[3])
+            var bytes = resident * 1024
+            if mine {
+                var buffer = [CChar](repeating: 0, count: 4096)
+                if proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 { path = String(cString: buffer) }
+                var usage = rusage_info_v4()
+                let status = withUnsafeMutablePointer(to: &usage) {
+                    $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+                }
+                if status == 0 { bytes = Double(usage.ri_phys_footprint) }
             }
-            guard status == 0, usage.ri_phys_footprint > 0 else { continue }
-            var buffer = [CChar](repeating: 0, count: 4096)
-            guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { continue }
-            let path = String(cString: buffer)
+            guard bytes > 0 else { continue }
             let exe = (path as NSString).lastPathComponent
             if exe == "loginwindow" { continue }
 
+            // The path of the binary can lie (Chromium browsers run from a temporary
+            // copy): what macOS knows about the app comes first.
+            var bundle = bundleByPID[pid]
+            if bundle == nil, let r = path.range(of: ".app/") { bundle = String(path[..<r.upperBound].dropLast()) }
+
             var group: MemoryGroup
-            if path.contains("/claude/versions/"), exe.first?.isNumber == true {
+            if mine, path.contains("/claude/versions/"), exe.first?.isNumber == true {
                 // Claude Code in a terminal: the binary is named after its version.
                 group = MemoryGroup(id: "pid:\(pid)", name: "Claude Code \(exe)")
-                group.detail = french ? "terminal" : "terminal"
-            } else if let r = path.range(of: ".app/") {
-                let bundle = String(path[..<r.upperBound].dropLast())
-                if let existing = groups[bundle] {
+                group.detail = "terminal" + (age(of: pid).map { (french ? " · ouverte depuis " : " · open for ") + $0 } ?? "")
+            } else if let bundle {
+                let key = (mine ? "" : "sys:") + bundle
+                if let existing = groups[key] {
                     group = existing
                 } else {
                     var name = ((bundle as NSString).lastPathComponent as NSString).deletingPathExtension
                     if bundle.contains("/Claude/claude-code") { name = "Claude Code (app Claude)" }
-                    group = MemoryGroup(id: bundle, name: name)
+                    group = MemoryGroup(id: key, name: name)
                     group.bundlePath = bundle
-                    group.appPID = regular[bundle]
+                    if mine { group.appPID = regular[bundle] }
                 }
-            } else {
+            } else if mine {
                 group = MemoryGroup(id: "pid:\(pid)", name: exe)
+            } else {
+                group = groups["sys:\(exe)"] ?? MemoryGroup(id: "sys:\(exe)", name: exe)
             }
-            if path.hasPrefix("/System/") || path.hasPrefix("/usr/libexec/") || path.hasPrefix("/usr/sbin/") {
+
+            if !mine {
+                group.isSystem = true
+                group.canQuit = false
+            } else if path.hasPrefix("/System/") || path.hasPrefix("/usr/libexec/") || path.hasPrefix("/usr/sbin/") {
                 group.canQuit = false
             }
-            group.bytes += Double(usage.ri_phys_footprint)
+            group.bytes += bytes
             group.pids.append(pid)
             groups[group.id] = group
         }
-        return groups.values.sorted { $0.bytes > $1.bytes }.prefix(limit).map { group in
-            var group = group
-            if group.detail.isEmpty, group.pids.count > 1 {
-                group.detail = "\(group.pids.count) " + (french ? "processus" : "processes")
+
+        return groups.values
+            .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.id < $1.id }
+            .map { group in
+                var group = group
+                if group.detail.isEmpty {
+                    var parts: [String] = []
+                    if group.isSystem { parts.append(french ? "service système" : "system service") }
+                    if group.pids.count > 1 { parts.append("\(group.pids.count) " + (french ? "processus" : "processes")) }
+                    group.detail = parts.joined(separator: " · ")
+                }
+                return group
             }
-            return group
-        }
+    }
+
+    /// How long a process has been running, in the largest unit that fits.
+    private static func age(of pid: Int32) -> String? {
+        var bsd = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &bsd, size) == size else { return nil }
+        let seconds = max(0, Int(Date().timeIntervalSince1970) - Int(bsd.pbi_start_tvsec))
+        if seconds >= 86_400 { return "\(seconds / 86_400) " + (french ? "j" : "d") }
+        if seconds >= 3_600 { return "\(seconds / 3_600) h" }
+        return "\(max(1, seconds / 60)) min"
     }
 
     // MARK: Memory actions
@@ -347,6 +393,11 @@ final class DetailStore: ObservableObject {
                     self.purgeMessage = french ? "Purge annulée" : "Purge cancelled"
                 }
                 log("mémoire: purge \(ok ? "faite" : "annulée")")
+                // The cache fills up again by itself: the figure does not stay true for long.
+                let shown = self.purgeMessage
+                DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+                    if self.purgeMessage == shown { self.purgeMessage = nil }
+                }
             }
         }
     }

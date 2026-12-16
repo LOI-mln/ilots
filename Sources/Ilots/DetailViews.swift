@@ -485,7 +485,8 @@ struct MemoryDetailView: View {
             .padding(.top, 2)
         }
 
-        Tile(title: french ? "Ce qui consomme le plus" : "What uses the most") {
+        Tile(title: french ? "Ce qui consomme le plus" : "What uses the most",
+             trailing: d.processCount > 0 ? "\(d.processCount) " + (french ? "processus" : "processes") : nil) {
             VStack(spacing: 2) {
                 // Always the same number of lines, so the menu keeps its height.
                 ForEach(0..<DetailStore.rows, id: \.self) { i in
@@ -495,6 +496,9 @@ struct MemoryDetailView: View {
                         Color.clear.frame(height: MemoryGroupRow.height)
                     }
                 }
+                // The top of the list is only part of the memory: the rest is summed up
+                // here, and the whole list is in the app.
+                RestRow(count: d.restCount, bytes: d.restBytes, opensCleaner: cleaner != nil)
             }
         }
 
@@ -509,6 +513,41 @@ struct MemoryDetailView: View {
             } else {
                 FooterButton(title: french ? "Moniteur d’activité" : "Activity Monitor", symbol: "arrow.up.forward.app",
                              action: activityMonitor)
+            }
+        }
+    }
+}
+
+private struct RestRow: View {
+    let count: Int
+    let bytes: Double
+    let opensCleaner: Bool
+    @State private var hover = false
+    @EnvironmentObject private var app: AppController
+    @EnvironmentObject private var theme: ThemeStore
+    @Environment(\.isSnapshot) private var isSnapshot
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if count > 0 {
+                Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold))
+                Text("\(count) " + (french ? "autres" : "more") + " · " + Fmt.bytes(bytes)).monospacedDigit()
+                Spacer(minLength: 4)
+                if opensCleaner { Text(french ? "Tout afficher" : "Show all") }
+            }
+        }
+        .font(.system(size: 11, weight: .medium))
+        .foregroundStyle(theme.palette.muted.opacity(hover ? 1 : 0.8))
+        .padding(.horizontal, 6)
+        .frame(maxWidth: .infinity)
+        .frame(height: 24)
+        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(.white.opacity(hover ? 0.10 : 0)))
+        .overlay {
+            if !isSnapshot, opensCleaner, count > 0 {
+                MouseArea(onHover: { hover = $0 }, onClick: {
+                    app.closeDetail()
+                    Launch.app(DetailStore.cleanerBundleID)
+                })
             }
         }
     }
