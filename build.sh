@@ -8,6 +8,17 @@ swift build -c release
 APP="build/Ilots.app"
 mkdir -p "$APP/Contents/MacOS"
 cp .build/release/Ilots "$APP/Contents/MacOS/Ilots"
+
+# The icon is drawn by the app itself, then scaled to every size macOS asks for.
+ICONSET="$(mktemp -d)/AppIcon.iconset"
+mkdir -p "$ICONSET" "$APP/Contents/Resources"
+.build/release/Ilots --icon "$ICONSET/icon_512x512@2x.png" 1024
+for s in 16 32 128 256 512; do
+    sips -z $s $s "$ICONSET/icon_512x512@2x.png" --out "$ICONSET/icon_${s}x${s}.png" >/dev/null
+    [ $s = 512 ] || sips -z $((s * 2)) $((s * 2)) "$ICONSET/icon_512x512@2x.png" --out "$ICONSET/icon_${s}x${s}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$(dirname "$ICONSET")"
 cat > "$APP/Contents/Info.plist" <<'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -16,6 +27,7 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
     <key>CFBundleIdentifier</key><string>local.ilots.bar</string>
     <key>CFBundleName</key><string>Îlots</string>
     <key>CFBundleExecutable</key><string>Ilots</string>
+    <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>

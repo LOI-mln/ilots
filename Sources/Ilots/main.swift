@@ -805,6 +805,13 @@ let app = NSApplication.shared
 let controller = AppController()
 let args = CommandLine.arguments
 
+// The logo, for the app icon and the README: --icon <png> [pixels]
+if let i = args.firstIndex(of: "--icon"), args.indices.contains(i + 1) {
+    let size = args.indices.contains(i + 2) ? CGFloat(Double(args[i + 2]) ?? 1024) : 1024
+    let ok = MainActor.assumeIsolated { IconView.write(to: args[i + 1], size: size) }
+    exit(ok ? 0 : 1)
+}
+
 if let i = args.firstIndex(of: "--snapshot-detail"), args.indices.contains(i + 2), let kind = DetailKind(rawValue: args[i + 1]) {
     let ok = MainActor.assumeIsolated { controller.snapshot(detail: kind, to: args[i + 2]) }
     exit(ok ? 0 : 1)
