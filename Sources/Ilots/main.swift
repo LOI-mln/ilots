@@ -778,6 +778,81 @@ final class AppController: NSObject, ObservableObject, NSApplicationDelegate {
         return (try? png.write(to: URL(fileURLWithPath: path))) != nil
     }
 
+    /// Writes the images of the README into a folder, all from sample data (see `Demo`).
+    @MainActor
+    func writeReadmeImages(to directory: String) -> Bool {
+        Demo.active = true
+        let dir = URL(fileURLWithPath: directory, isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        theme.loadDemo()
+        stats.loadDemo()
+        spaces.loadDemo(displayID: 1)
+        front.loadDemo()
+        details.loadDemo(memoryTotal: stats.memTotal)
+        CalendarStore.shared.loadDemo()
+
+        func write(_ view: some View, scale: CGFloat = 2, as name: String) -> Bool {
+            let renderer = ImageRenderer(content: view)
+            renderer.scale = scale
+            // Redrawn in plain 8-bit sRGB: app icons make the renderer answer in deep
+            // colour, and such a PNG weighs five times more for the same picture.
+            guard let deep = renderer.cgImage,
+                  let ctx = CGContext(data: nil, width: deep.width, height: deep.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            ctx.draw(deep, in: CGRect(x: 0, y: 0, width: deep.width, height: deep.height))
+            guard let cg = ctx.makeImage() else { return false }
+            // A full scene is a photograph-like picture: JPEG keeps it five times lighter.
+            let jpeg = name.hasSuffix(".jpg")
+            let data = NSBitmapImageRep(cgImage: cg).representation(
+                using: jpeg ? .jpeg : .png, properties: jpeg ? [.compressionFactor: 0.9] : [:])
+            guard let data else { return false }
+            return (try? data.write(to: dir.appendingPathComponent(name))) != nil
+        }
+
+        // A screen without a notch, narrow enough to stay readable in a web page.
+        let geo = BarGeometry(width: 1120, height: 33, leftWidth: 560, rightWidth: 560, scale: 2, displayID: 1)
+        let sceneHeight: CGFloat = 570
+        let wallpaperRenderer = ImageRenderer(content: DemoWallpaper().frame(width: geo.width, height: sceneHeight))
+        wallpaperRenderer.scale = geo.scale
+        guard let wallpaper = wallpaperRenderer.cgImage else { return false }
+        let backdrop = Backdrop()
+        backdrop.loadDemo(wallpaper: wallpaper, barHeight: geo.height, scale: geo.scale)
+
+        // The bar over a desktop, with the processor menu open under its figure.
+        openDetail = .cpu
+        let scene = ZStack(alignment: .topLeading) {
+            Image(decorative: wallpaper, scale: geo.scale)
+            rootView(geo: geo, backdrop: backdrop, snapshot: true)
+            detailContent(.cpu, snapshot: true)
+                .shadow(color: .black.opacity(0.35), radius: 22, y: 12)
+                .offset(x: Self.demoMenuX, y: geo.height + 6)
+        }
+        .frame(width: geo.width, height: sceneHeight, alignment: .topLeading)
+        var ok = write(scene, as: "apercu.jpg")
+        openDetail = nil
+
+        // The bar over a fullscreen app: plain black, no capsules.
+        let black = Backdrop()
+        black.blackout = true
+        ok = write(rootView(geo: geo, backdrop: black, snapshot: true), as: "plein-ecran.png") && ok
+
+        // Each menu on its own, on a transparent background.
+        for (kind, name) in [(DetailKind.network, "menu-reseau"), (.cpu, "menu-processeur"),
+                             (.memory, "menu-memoire"), (.calendar, "menu-calendrier")] {
+            let menu = detailContent(kind, snapshot: true)
+                .shadow(color: .black.opacity(0.30), radius: 14, y: 8)
+                .padding(.horizontal, 24)
+                .padding(.top, 16)
+                .padding(.bottom, 32)
+            ok = write(menu, as: name + ".png") && ok
+        }
+        return ok
+    }
+
+    /// Where the menu of the README scene hangs: under the processor figure of the sample bar.
+    private static let demoMenuX: CGFloat = 592
+
     /// Renders the bar to a PNG with live data, to check the design without a screen capture.
     @MainActor
     func snapshot(to path: String, fullscreen: Bool = false) -> Bool {
@@ -804,6 +879,12 @@ final class AppController: NSObject, ObservableObject, NSApplicationDelegate {
 let app = NSApplication.shared
 let controller = AppController()
 let args = CommandLine.arguments
+
+// The images of the README, from sample data: --readme-images <folder>
+if let i = args.firstIndex(of: "--readme-images"), args.indices.contains(i + 1) {
+    let ok = MainActor.assumeIsolated { controller.writeReadmeImages(to: args[i + 1]) }
+    exit(ok ? 0 : 1)
+}
 
 // The logo, for the app icon and the README: --icon <png> [pixels]
 if let i = args.firstIndex(of: "--icon"), args.indices.contains(i + 1) {

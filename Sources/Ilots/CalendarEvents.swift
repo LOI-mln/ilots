@@ -37,6 +37,31 @@ final class CalendarStore: ObservableObject {
         }
     }
 
+    /// Sample events around today, for the README images.
+    func loadDemo() {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        func event(_ title: String, day: Int, _ hour: Int, _ minute: Int, minutes: Int, _ color: UInt32) -> (Date, DayEvent) {
+            let date = calendar.date(byAdding: .day, value: day, to: today) ?? today
+            let start = calendar.date(bySettingHour: hour, minute: minute, second: 0, of: date) ?? date
+            return (date, DayEvent(id: "\(title)-\(day)", title: title, start: start,
+                                   end: start.addingTimeInterval(Double(minutes) * 60), allDay: false,
+                                   color: Color(argb: color)))
+        }
+        let blue: UInt32 = 0xff5b9cf5, green: UInt32 = 0xff6fcf97, orange: UInt32 = 0xfff2a65a
+        let all = [
+            event(french ? "Point d’équipe" : "Team sync", day: 0, 9, 30, minutes: 30, blue),
+            event(french ? "Déjeuner avec Léa" : "Lunch with Léa", day: 0, 12, 30, minutes: 60, green),
+            event(french ? "Séance de sport" : "Workout", day: 0, 18, 0, minutes: 60, orange),
+            event(french ? "Revue de projet" : "Project review", day: 2, 14, 0, minutes: 45, blue),
+            event(french ? "Dentiste" : "Dentist", day: 5, 11, 0, minutes: 30, orange),
+            event(french ? "Cinéma" : "Cinema", day: -3, 20, 30, minutes: 120, green),
+            event(french ? "Appel client" : "Client call", day: 8, 10, 0, minutes: 30, blue),
+        ]
+        access = .granted
+        byDay = Dictionary(grouping: all, by: { $0.0 }).mapValues { $0.map(\.1) }
+    }
+
     /// Makes macOS ask the user whether the bar may read their calendars.
     func requestAccess() {
         requesting = true
@@ -55,6 +80,7 @@ final class CalendarStore: ObservableObject {
 
     /// Loads the events of a range of days (the weeks the menu shows).
     func load(_ range: DateInterval) {
+        if Demo.active { return }
         let now = Self.currentAccess
         if now != access { access = now }
         loaded = range

@@ -80,7 +80,9 @@ final class DetailStore: ObservableObject {
 
     /// RAM Cleaner, the user's own app that the memory menu previews.
     static let cleanerBundleID = "local.ramcleaner"
-    static var cleanerURL: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: cleanerBundleID) }
+    static var cleanerURL: URL? {
+        Demo.active ? nil : NSWorkspace.shared.urlForApplication(withBundleIdentifier: cleanerBundleID)
+    }
 
     static let rows = 5
     private static let interval = 2.0
@@ -112,6 +114,45 @@ final class DetailStore: ObservableObject {
             self.lastSplit = nil
             self.lastTraffic = nil
         }
+    }
+
+    /// Sample figures for the README images.
+    func loadDemo(memoryTotal total: Double) {
+        func row(_ app: Demo.App, _ value: Double, _ second: Double = 0) -> ProcessRow {
+            ProcessRow(id: app.bundleID, name: app.name, bundlePath: app.path, value: value, second: second)
+        }
+        func group(_ app: Demo.App, _ megabytes: Double, _ detail: String) -> MemoryGroup {
+            var group = MemoryGroup(id: app.bundleID, name: app.name)
+            group.detail = detail
+            group.bytes = megabytes * 1_048_576
+            group.bundlePath = app.path
+            return group
+        }
+        let processes = french ? "processus" : "processes"
+
+        cpu = CPUDetail(user: 0.16, system: 0.07,
+                        cores: [0.46, 0.38, 0.33, 0.27, 0.21, 0.18, 0.22, 0.12, 0.08, 0.05], efficiencyCores: 6,
+                        load: [1.84, 1.62, 1.47],
+                        top: [row(Demo.safari, 12.4), ProcessRow(id: "ws", name: "WindowServer", value: 8.1),
+                              row(Demo.music, 3.6), row(Demo.mail, 2.2), row(Demo.terminal, 1.1)],
+                        ready: true)
+
+        var windowServer = MemoryGroup(id: "sys:WindowServer", name: "WindowServer")
+        windowServer.detail = french ? "service système" : "system service"
+        windowServer.bytes = 512 * 1_048_576
+        windowServer.canQuit = false
+        windowServer.isSystem = true
+        memory = MemoryDetail(app: total * 0.35, wired: total * 0.12, compressed: total * 0.12, cached: total * 0.26,
+                              free: total * 0.15, pressure: 1, swapUsed: 390 * 1_048_576,
+                              groups: [group(Demo.safari, 1660, "9 \(processes)"), group(Demo.mail, 640, "3 \(processes)"),
+                                       windowServer, group(Demo.music, 388, ""), group(Demo.notes, 214, "2 \(processes)")],
+                              restCount: 84, restBytes: 2.9 * 1_073_741_824, processCount: 412, ready: true)
+
+        network = NetworkDetail(interface: "en0", address: "192.168.1.24", wifi: true, linkRate: 1200, signal: -52,
+                                channel: "44 · 5 GHz", received: 18.4 * 1_073_741_824, sent: 2.1 * 1_073_741_824,
+                                top: [row(Demo.safari, 1_100_000, 42_000), row(Demo.music, 96_000, 4_000),
+                                      row(Demo.mail, 12_000, 38_000)],
+                                topReady: true, ready: true)
     }
 
     /// One blocking pass, for the PNG rendering of a menu.

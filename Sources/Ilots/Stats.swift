@@ -63,6 +63,23 @@ final class StatsStore: ObservableObject {
         if link != other.link { link = other.link }
     }
 
+    /// Sample figures for the README images.
+    func loadDemo() {
+        cpu = 0.23
+        memUsed = memTotal * 0.59
+        down = 1_240_000
+        up = 86_000
+        battery = BatteryInfo(level: 82, charging: false, plugged: false, minutesLeft: 312)
+        link = .wifi
+        let n = Self.historyLength
+        cpuHistory = (0..<n).map { 0.10 + 0.30 * Demo.wave($0, speed: 0.21) }
+        downHistory = (0..<n).map { 1_900_000 * Demo.wave($0, speed: 0.17, phase: 2) }
+        upHistory = (0..<n).map { 320_000 * Demo.wave($0, speed: 0.29, phase: 4) }
+        cpuHistory[n - 1] = cpu
+        downHistory[n - 1] = down
+        upHistory[n - 1] = up
+    }
+
     func sample() {
         if let now = Self.cpuTicks() {
             if let last = lastCPU, now.total > last.total {

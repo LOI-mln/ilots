@@ -87,6 +87,13 @@ final class ThemeStore: ObservableObject {
         .appendingPathComponent(".config/sketchybar/colors.lua")
     private var stamp = ""
 
+    /// The default palette and style, whatever this Mac is set to, for the README images.
+    func loadDemo() {
+        palette = Palette()
+        style = .islands
+        fullscreenBar = true
+    }
+
     private func mtime(_ url: URL) -> String {
         let d = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
         return d.map { String($0.timeIntervalSince1970) } ?? "-"

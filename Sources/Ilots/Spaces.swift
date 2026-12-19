@@ -165,6 +165,16 @@ final class SpacesStore: ObservableObject {
         }
     }
 
+    /// Sample desktops for the README images.
+    func loadDemo(displayID: UInt32) {
+        spaces = Demo.desktops.enumerated().map { i, apps in
+            for app in apps { AppIcons.preload(pid: app.pid, path: app.path) }
+            return SpaceInfo(index: i + 1, sid: UInt64(i + 1), displayID: displayID,
+                             visible: i + 1 == Demo.currentDesktop, fullscreen: false,
+                             apps: apps.map { SpaceApp(pid: $0.pid, name: $0.name, windowID: Int($0.pid)) })
+        }
+    }
+
     func spaces(for displayID: UInt32) -> [SpaceInfo] {
         let mine = spaces.filter { $0.displayID == displayID }
         return mine.isEmpty ? spaces : mine
@@ -282,6 +292,11 @@ enum Keys {
 enum AppIcons {
     private static var cache: [Int32: NSImage] = [:]
 
+    /// Gives a made-up process the icon of an app on disk, for the README images.
+    static func preload(pid: Int32, path: String?) {
+        if let path { cache[pid] = NSWorkspace.shared.icon(forFile: path) }
+    }
+
     static func icon(pid: Int32) -> NSImage {
         if let hit = cache[pid] { return hit }
         let img = NSRunningApplication(processIdentifier: pid)?.icon
@@ -294,6 +309,8 @@ enum AppIcons {
 
 final class FrontAppStore: ObservableObject {
     @Published private(set) var name = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+
+    func loadDemo() { name = Demo.frontApp.name }
 
     func start() {
         NSWorkspace.shared.notificationCenter.addObserver(

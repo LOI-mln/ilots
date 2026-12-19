@@ -42,6 +42,17 @@ final class Backdrop: ObservableObject {
         if sync { work() } else { DispatchQueue.global(qos: .userInitiated).async(execute: work) }
     }
 
+    /// Uses the top strip of a picture already at the size of the screen, for the README images.
+    func loadDemo(wallpaper: CGImage, barHeight: CGFloat, scale: CGFloat) {
+        let width = CGFloat(wallpaper.width), barPx = (barHeight * scale).rounded()
+        sharp = wallpaper.cropping(to: CGRect(x: 0, y: 0, width: width, height: barPx))
+        let soft = CIImage(cgImage: wallpaper)
+            .clampedToExtent()
+            .applyingGaussianBlur(sigma: 14 * scale)
+            .applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 1.35])
+        blurred = Self.ci.createCGImage(soft, from: CGRect(x: 0, y: CGFloat(wallpaper.height) - barPx, width: width, height: barPx))
+    }
+
     private static func render(url: URL, screen: CGSize, scale: CGFloat, barHeight: CGFloat,
                                scaling: NSImageScaling, clip: Bool, fill: CGColor?) -> (sharp: CGImage, blurred: CGImage)? {
         guard let src = CGImageSourceCreateWithURL(url as CFURL, nil),
