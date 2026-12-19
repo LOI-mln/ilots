@@ -9,7 +9,9 @@
   Des îlots flottants aux couleurs du fond d'écran, avec des menus détaillés façon Centre de contrôle.
 </p>
 
----
+<p align="center">
+  <img src="docs/apercu.jpg" alt="La barre Îlots au-dessus d'un bureau, avec le menu du processeur ouvert">
+</p>
 
 ## En bref
 
@@ -29,11 +31,33 @@
 | Batterie | Pourcentage dans l'icône | Ouvre le vrai Centre de contrôle |
 | Date | Jour et heure | Menu : calendrier du mois et événements du jour choisi |
 
-Autres comportements :
+## Les menus
+
+Un clic sur le réseau, le processeur, la mémoire ou la date ouvre un menu sous l'îlot. Il se ferme au second clic, au clic ailleurs ou avec Échap.
+
+<table>
+  <tr>
+    <td align="center" valign="top"><img src="docs/menu-reseau.png" width="360" alt="Menu réseau"><br><b>Réseau</b><br>Débits, historique, adresse, signal Wi-Fi et apps qui échangent des données.</td>
+    <td align="center" valign="top"><img src="docs/menu-processeur.png" width="360" alt="Menu processeur"><br><b>Processeur</b><br>Historique, part utilisateur et système, charge de chaque cœur.</td>
+  </tr>
+  <tr>
+    <td align="center" valign="top"><img src="docs/menu-memoire.png" width="360" alt="Menu mémoire"><br><b>Mémoire</b><br>Répartition, pression, ce qui consomme le plus, avec Quitter et la purge du cache.</td>
+    <td align="center" valign="top"><img src="docs/menu-calendrier.png" width="360" alt="Menu calendrier"><br><b>Date</b><br>Le mois, les numéros de semaine et les événements du jour choisi.</td>
+  </tr>
+</table>
+
+## En plein écran
+
+La barre du Mac reste cachée. Celle d'Îlots apparaît quand le pointeur touche le haut de l'écran, sans gélules, posée sur le noir :
+
+<p align="center">
+  <img src="docs/plein-ecran.png" alt="La barre en plein écran, sur fond noir">
+</p>
+
+## Autres comportements
 
 - **Un îlot par bureau.** Chaque bureau a sa propre fenêtre de barre, qui glisse avec lui pendant les changements de bureau, comme la barre de macOS.
 - **Par-dessus la barre du Mac.** La barre se place au-dessus de celle de macOS et peint le haut du fond d'écran pour la cacher : aucun réglage système à changer.
-- **Plein écran.** La barre du Mac reste cachée ; celle d'Îlots apparaît sur fond noir quand le pointeur touche le haut de l'écran.
 - **Couleurs.** Elles sont relues dès que le fichier de thème change, par exemple quand le fond d'écran change.
 
 ## Installation
@@ -143,6 +167,7 @@ Fichier facultatif `~/.config/ilots/config.json`, relu à chaud :
 | `CalendarEvents.swift` | Événements du calendrier |
 | `MouseArea.swift` | Survol, clics et défilement |
 | `Icon.swift` | Le logo, dessiné en SwiftUI |
+| `Demo.swift` | Données d'exemple pour les images de ce README |
 
 ## Mise au point
 
@@ -150,6 +175,7 @@ Fichier facultatif `~/.config/ilots/config.json`, relu à chaud :
 - Rendu hors écran de la barre : `.build/release/Ilots --snapshot barre.png`
 - Rendu hors écran d'un menu : `.build/release/Ilots --snapshot-detail cpu|memory|network|calendar menu.png`
 - Logo : `.build/release/Ilots --icon logo.png 512`
+- Images de ce README : `.build/release/Ilots --readme-images docs`
 - Écrans et bureaux vus par l'app : `.build/release/Ilots --info`
 
 ## Limites connues
@@ -157,6 +183,10 @@ Fichier facultatif `~/.config/ilots/config.json`, relu à chaud :
 - La liste des bureaux dépend de yabai.
 - Le rattachement des fenêtres à chaque bureau passe par des fonctions privées du serveur de fenêtres, qu'une mise à jour de macOS peut casser. La barre retombe alors sur une seule fenêtre commune à tous les bureaux.
 - Développée et utilisée sur macOS 26 avec un MacBook à encoche. Le comportement en plein écran sur un écran sans encoche n'a pas été testé.
+
+## À propos des images
+
+Les images de cette page sont produites par l'app elle-même à partir de données d'exemple : les apps, les chiffres, l'adresse réseau et les événements affichés sont inventés.
 
 ## Origine
 
